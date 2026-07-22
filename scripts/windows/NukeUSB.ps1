@@ -1,4 +1,4 @@
-# =========================================================================================
+﻿# =========================================================================================
 # TITLE: Automated Threat Containment & Media Sanitization Script (Optimized)
 # PLATFORM: Windows PowerShell (Requires Run as Administrator)
 # DESCRIPTION: Interactive script that safely detects a newly inserted USB drive via
