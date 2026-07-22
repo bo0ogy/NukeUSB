@@ -1,4 +1,4 @@
-﻿# =========================================================================================
+# =========================================================================================
 # TITLE: Automated Threat Containment & Media Sanitization Script (Optimized)
 # PLATFORM: Windows PowerShell (Requires Run as Administrator)
 # DESCRIPTION: Interactive script that safely detects a newly inserted USB drive via
@@ -171,7 +171,15 @@ try {
     Write-Host "[*] Do not disconnect hardware during this operation." -ForegroundColor Gray
 
     # Clear the disk — removes all partitions and associated data
-    Clear-Disk -Number $TargetDiskNumber -RemoveData -Confirm:$false
+    # -RemoveOEM is critical for USB drives with hidden/stubborn partitions
+    Clear-Disk -Number $TargetDiskNumber -RemoveData -RemoveOEM -Confirm:$false
+    
+    # Fallback: forcefully remove any lingering partitions if Clear-Disk failed to do so (common on Removable flash media)
+    Get-Partition -DiskNumber $TargetDiskNumber | Where-Object { $_.PartitionNumber -ne 0 } | Remove-Partition -Confirm:$false -ErrorAction SilentlyContinue
+    
+    # Refresh the host's storage cache to ensure it registers the cleared space
+    Update-HostStorageCache
+    Start-Sleep -Seconds 2
 
     Write-Host "[+] SUCCESS: Disk partition metadata and data regions cleared." -ForegroundColor Green
     Write-Host ""
@@ -189,7 +197,18 @@ try {
     }
 
     # Initialize the raw unallocated block
-    Initialize-Disk -Number $TargetDiskNumber -PartitionStyle $PartitionStyle -Confirm:$false
+    # Note: Many USB flash drives (Removable Media) cannot be fully "un-initialized" by Windows.
+    # If it is already initialized, we catch the error and update the partition style directly.
+    try {
+        Initialize-Disk -Number $TargetDiskNumber -PartitionStyle $PartitionStyle -Confirm:$false -ErrorAction Stop
+    } catch {
+        Write-Host "[*] Disk is already initialized (typical for removable flash media). Re-applying partition style..." -ForegroundColor Gray
+        Set-Disk -Number $TargetDiskNumber -PartitionStyle $PartitionStyle -ErrorAction SilentlyContinue
+    }
+
+    # Refresh the host's storage cache again before carving partitions
+    Update-HostStorageCache
+    Start-Sleep -Seconds 2
 
     # Carve out a maximum capacity volume partition
     $NewPartition = New-Partition -DiskNumber $TargetDiskNumber -UseMaximumSize -AssignDriveLetter
